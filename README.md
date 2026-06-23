@@ -65,7 +65,7 @@ RAILS_ENV=test bin/rails db:create db:migrate
 ```sh
 bin/rails test test/unit/lib/redmine/api_rate_limiter_test.rb \
                test/integration/api_test/rate_limiting_test.rb
-# 11 runs, 25 assertions, 0 failures
+# 13 runs, 31 assertions, 0 failures
 
 # The existing API suite still passes — nothing was broken:
 bin/rails test test/integration/api_test/
@@ -218,12 +218,13 @@ skills, each leaving an artifact:
 
 1. **`grill-with-docs`** — an adversarial design interview that interrogated
    every decision against the real 6.1.2 code (cache store, auth flow, error
-   rendering, test conventions) before any code was written. Output: the domain
-   glossary in [`CONTEXT.md`](CONTEXT.md).
+   rendering, test conventions) before any code was written. Output: a domain
+   glossary.
 2. **`to-issues`** — broke the plan into four vertical-slice issues (tracer
-   bullets), saved under [`docs/ai-workflow/issues/`](docs/ai-workflow/issues/).
+   bullets).
 3. **`tdd`** — red-green-refactor, one test at a time, against a live test DB.
 
-The **commit history** tells the story slice by slice; see
-[`docs/ai-workflow/`](docs/ai-workflow/) for the workflow writeup and the
-session transcript.
+The **commit history** tells the story slice by slice. The design glossary, the
+four issue specs, a workflow writeup, and the full cleaned session transcript
+are collected in a gist:
+<https://gist.github.com/enginer/bb4b1e60652994278f880478aa5dcece>.
