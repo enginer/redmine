@@ -740,11 +740,16 @@ class ApplicationController < ActionController::Base
     return unless api_request?
     return unless Redmine::ApiRateLimiter.enabled?
 
-    result = Redmine::ApiRateLimiter.add_request(rate_limit_caller_key)
+    limit = User.current.logged? ? Redmine::ApiRateLimiter.limit : Redmine::ApiRateLimiter.anonymous_limit
+    result = Redmine::ApiRateLimiter.add_request(rate_limit_caller_key, :limit => limit)
+    response.headers['X-RateLimit-Limit'] = result.limit.to_s
+    response.headers['X-RateLimit-Remaining'] = result.remaining.to_s
+    response.headers['X-RateLimit-Reset'] = result.reset_at.to_s
     return unless result.limited?
 
     response.headers['Retry-After'] = result.retry_after.to_s
-    render_error :message => 'API rate limit exceeded. Please retry later.', :status => 429
+    @error_messages = [l(:error_api_rate_limit_exceeded)]
+    render :template => 'common/error_messages', :format => [:api], :status => 429, :layout => nil
   end
 
   # Identifies the Caller a rate-limit bucket is keyed on: the authenticated

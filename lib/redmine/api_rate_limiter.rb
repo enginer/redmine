@@ -11,6 +11,7 @@ module Redmine
   # controller and shared across requests; the instance does the counting.
   class ApiRateLimiter
     DEFAULT_LIMIT = 60
+    DEFAULT_ANONYMOUS_LIMIT = 30
     DEFAULT_WINDOW = 60 # seconds
 
     Result = Struct.new(:limited, :limit, :remaining, :reset_at, :keyword_init => true) do
@@ -25,7 +26,7 @@ module Redmine
     end
 
     class << self
-      attr_writer :enabled, :limit, :window, :store
+      attr_writer :enabled, :limit, :anonymous_limit, :window, :store
 
       # Sourced from config/configuration.yml (Redmine::Configuration) with a
       # safe default: on everywhere except the test suite, so the thousands of
@@ -43,6 +44,14 @@ module Redmine
         (Redmine::Configuration['api_rate_limit_per_minute'] || DEFAULT_LIMIT).to_i
       end
 
+      # Tighter limit for anonymous Callers (keyed by IP, which is shared and
+      # spoofable, so treated as less trusted than an authenticated User).
+      def anonymous_limit
+        return @anonymous_limit if @anonymous_limit
+
+        (Redmine::Configuration['api_rate_limit_anonymous_per_minute'] || DEFAULT_ANONYMOUS_LIMIT).to_i
+      end
+
       def window
         @window || DEFAULT_WINDOW
       end
@@ -55,11 +64,12 @@ module Redmine
       def reset!
         @enabled = nil
         @limit = nil
+        @anonymous_limit = nil
         @window = nil
         @store = nil
       end
 
-      def add_request(caller_key)
+      def add_request(caller_key, limit: self.limit)
         new(:limit => limit, :window => window, :store => store).add_request(caller_key)
       end
     end

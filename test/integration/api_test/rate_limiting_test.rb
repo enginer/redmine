@@ -46,4 +46,38 @@ class Redmine::ApiTest::RateLimitingTest < Redmine::ApiTest::Base
       assert_response :ok
     end
   end
+
+  def test_api_response_carries_rate_limit_headers
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+      api_get
+      assert_response :ok
+      assert_equal '2', response.headers['X-RateLimit-Limit']
+      assert_equal '1', response.headers['X-RateLimit-Remaining']
+      assert response.headers['X-RateLimit-Reset'].present?, 'X-RateLimit-Reset must be set'
+    end
+  end
+
+  def test_anonymous_callers_get_a_tighter_limit_than_authenticated
+    Redmine::ApiRateLimiter.limit = 5
+    Redmine::ApiRateLimiter.anonymous_limit = 1
+
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+      # Authenticated Caller: three requests stay under the limit of 5.
+      3.times { api_get }
+      assert_response :ok
+
+      # Anonymous Caller (no API key): the second request exceeds the limit of 1.
+      get '/users/current.json'
+      get '/users/current.json'
+      assert_response :too_many_requests
+    end
+  end
+
+  def test_429_body_carries_the_localized_message
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+      3.times { api_get }
+      assert_response :too_many_requests
+      assert_includes response.body, I18n.t(:error_api_rate_limit_exceeded)
+    end
+  end
 end
