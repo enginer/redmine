@@ -80,4 +80,27 @@ class Redmine::ApiTest::RateLimitingTest < Redmine::ApiTest::Base
       assert_includes response.body, I18n.t(:error_api_rate_limit_exceeded)
     end
   end
+
+  def test_over_limit_xml_request_gets_429_with_error_body
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+      3.times { get '/users/current.xml', :headers => {'X-Redmine-API-Key' => @token.value} }
+      assert_response :too_many_requests
+      assert_includes response.body, I18n.t(:error_api_rate_limit_exceeded)
+    end
+  end
+
+  def test_429_message_is_localized_to_the_request_language
+    I18n.backend.store_translations(:fr, :error_api_rate_limit_exceeded => 'RATE_LIMIT_IN_FRENCH')
+    Redmine::ApiRateLimiter.anonymous_limit = 1
+
+    with_settings :force_default_language_for_anonymous => '0' do
+      travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+        # Anonymous caller so set_localization honours Accept-Language.
+        2.times { get '/users/current.json', :headers => {'Accept-Language' => 'fr'} }
+        assert_response :too_many_requests
+        assert_includes response.body, 'RATE_LIMIT_IN_FRENCH',
+                        'the 429 body must use the request locale, not the default'
+      end
+    end
+  end
 end

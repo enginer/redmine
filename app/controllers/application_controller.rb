@@ -740,27 +740,30 @@ class ApplicationController < ActionController::Base
     return unless api_request?
     return unless Redmine::ApiRateLimiter.enabled?
 
-    limit = User.current.logged? ? Redmine::ApiRateLimiter.limit : Redmine::ApiRateLimiter.anonymous_limit
-    result = Redmine::ApiRateLimiter.add_request(rate_limit_caller_key, :limit => limit)
+    caller_key, limit = rate_limit_caller
+    result = Redmine::ApiRateLimiter.add_request(caller_key, :limit => limit)
     response.headers['X-RateLimit-Limit'] = result.limit.to_s
     response.headers['X-RateLimit-Remaining'] = result.remaining.to_s
     response.headers['X-RateLimit-Reset'] = result.reset_at.to_s
     return unless result.limited?
 
+    # Localize here: this filter runs ahead of :set_localization, and rendering
+    # now halts the chain before that filter would otherwise set the language.
+    set_localization
     response.headers['Retry-After'] = result.retry_after.to_s
-    @error_messages = [l(:error_api_rate_limit_exceeded)]
-    render :template => 'common/error_messages', :format => [:api], :status => 429, :layout => nil
+    render_api_errors(l(:error_api_rate_limit_exceeded), :status => 429)
   end
 
-  # Identifies the Caller a rate-limit bucket is keyed on: the authenticated
-  # User if any, else the API key, else the client IP.
-  def rate_limit_caller_key
+  # Returns [bucket key, limit] for the current API Caller, deciding both from a
+  # single auth check: an authenticated User gets the higher limit, while an API
+  # key or client IP is treated as anonymous and gets the tighter limit.
+  def rate_limit_caller
     if User.current.logged?
-      "user:#{User.current.id}"
+      ["user:#{User.current.id}", Redmine::ApiRateLimiter.limit]
     elsif (key = api_key_from_request)
-      "key:#{key}"
+      ["key:#{key}", Redmine::ApiRateLimiter.anonymous_limit]
     else
-      "ip:#{request.remote_ip}"
+      ["ip:#{request.remote_ip}", Redmine::ApiRateLimiter.anonymous_limit]
     end
   end
 
@@ -805,9 +808,9 @@ class ApplicationController < ActionController::Base
     render_api_errors(messages)
   end
 
-  def render_api_errors(*messages)
+  def render_api_errors(*messages, status: :unprocessable_content)
     @error_messages = messages.flatten
-    render :template => 'common/error_messages', :format => [:api], :status => :unprocessable_content, :layout => nil
+    render :template => 'common/error_messages', :format => [:api], :status => status, :layout => nil
   end
 
   # Overrides #_include_layout? so that #render with no arguments

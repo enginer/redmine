@@ -14,13 +14,16 @@ module Redmine
     DEFAULT_ANONYMOUS_LIMIT = 30
     DEFAULT_WINDOW = 60 # seconds
 
-    Result = Struct.new(:limited, :limit, :remaining, :reset_at, :keyword_init => true) do
+    STORE_MUTEX = Mutex.new
+
+    Result = Struct.new(:limited, :limit, :remaining, :reset_at, :now, :keyword_init => true) do
       def limited?
         limited
       end
 
-      # Seconds the Caller should wait before retrying (for the Retry-After header).
-      def retry_after(now = Time.now.to_i)
+      # Seconds the Caller should wait before retrying (for the Retry-After
+      # header), measured from the instant the window was evaluated.
+      def retry_after
         [reset_at - now, 0].max
       end
     end
@@ -39,26 +42,23 @@ module Redmine
       end
 
       def limit
-        return @limit if @limit
-
-        (Redmine::Configuration['api_rate_limit_per_minute'] || DEFAULT_LIMIT).to_i
+        @limit || config_limit('api_rate_limit_per_minute', DEFAULT_LIMIT)
       end
 
       # Tighter limit for anonymous Callers (keyed by IP, which is shared and
       # spoofable, so treated as less trusted than an authenticated User).
       def anonymous_limit
-        return @anonymous_limit if @anonymous_limit
-
-        (Redmine::Configuration['api_rate_limit_anonymous_per_minute'] || DEFAULT_ANONYMOUS_LIMIT).to_i
+        @anonymous_limit || config_limit('api_rate_limit_anonymous_per_minute', DEFAULT_ANONYMOUS_LIMIT)
       end
 
       def window
         @window || DEFAULT_WINDOW
       end
 
-      # Process-wide counter store, shared across requests.
+      # Process-wide counter store, shared across requests. Lazily created under
+      # a mutex so concurrent first requests can't build competing stores.
       def store
-        @store ||= ActiveSupport::Cache::MemoryStore.new
+        @store || STORE_MUTEX.synchronize { @store ||= ActiveSupport::Cache::MemoryStore.new }
       end
 
       def reset!
@@ -71,6 +71,12 @@ module Redmine
 
       def add_request(caller_key, limit: self.limit)
         new(:limit => limit, :window => window, :store => store).add_request(caller_key)
+      end
+
+      private
+
+      def config_limit(key, default)
+        (Redmine::Configuration[key] || default).to_i
       end
     end
 
@@ -95,7 +101,8 @@ module Redmine
         :limited => count > @limit,
         :limit => @limit,
         :remaining => [@limit - count, 0].max,
-        :reset_at => window_start + @window
+        :reset_at => window_start + @window,
+        :now => now
       )
     end
   end
