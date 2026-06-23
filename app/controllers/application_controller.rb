@@ -61,7 +61,7 @@ class ApplicationController < ActionController::Base
     end
   end
 
-  before_action :session_expiration, :user_setup, :check_if_login_required, :set_localization, :check_password_change, :check_twofa_activation
+  before_action :session_expiration, :user_setup, :rate_limit_api, :check_if_login_required, :set_localization, :check_password_change, :check_twofa_activation
   after_action :record_project_usage
 
   rescue_from ::Unauthorized, :with => :deny_access
@@ -730,6 +730,32 @@ class ApplicationController < ActionController::Base
       params[:key].to_s
     elsif request.headers["X-Redmine-API-Key"].present?
       request.headers["X-Redmine-API-Key"].to_s
+    end
+  end
+
+  # Rate-limits API requests. Runs right after user_setup, so the Caller
+  # identity is known, and before check_if_login_required, so even requests
+  # that would be denied still count against the limit (API-key brute force).
+  def rate_limit_api
+    return unless api_request?
+    return unless Redmine::ApiRateLimiter.enabled?
+
+    result = Redmine::ApiRateLimiter.add_request(rate_limit_caller_key)
+    return unless result.limited?
+
+    response.headers['Retry-After'] = result.retry_after.to_s
+    render_error :message => 'API rate limit exceeded. Please retry later.', :status => 429
+  end
+
+  # Identifies the Caller a rate-limit bucket is keyed on: the authenticated
+  # User if any, else the API key, else the client IP.
+  def rate_limit_caller_key
+    if User.current.logged?
+      "user:#{User.current.id}"
+    elsif (key = api_key_from_request)
+      "key:#{key}"
+    else
+      "ip:#{request.remote_ip}"
     end
   end
 
