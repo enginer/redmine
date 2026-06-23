@@ -27,17 +27,20 @@ module Redmine
     class << self
       attr_writer :enabled, :limit, :window, :store
 
-      # On everywhere except the test suite by default, so the thousands of
-      # existing API tests are never throttled; tests opt in explicitly.
-      # (Issue 02 sources these values from config/configuration.yml.)
+      # Sourced from config/configuration.yml (Redmine::Configuration) with a
+      # safe default: on everywhere except the test suite, so the thousands of
+      # existing API tests are never throttled. Tests opt in explicitly.
       def enabled?
         return @enabled unless @enabled.nil?
 
-        !Rails.env.test?
+        configured = Redmine::Configuration['api_rate_limit_enabled']
+        configured.nil? ? !Rails.env.test? : configured
       end
 
       def limit
-        @limit || DEFAULT_LIMIT
+        return @limit if @limit
+
+        (Redmine::Configuration['api_rate_limit_per_minute'] || DEFAULT_LIMIT).to_i
       end
 
       def window

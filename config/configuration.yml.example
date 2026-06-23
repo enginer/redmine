@@ -224,6 +224,19 @@ default:
   # false: switches to default common mark where two or more spaces are required
   # common_mark_enable_hardbreaks: true
 
+  # ==== API rate limiting (pillar 3 of Redmine #43881) ====================
+  #
+  # Throttles API requests (.json/.xml). When a Caller goes over the limit
+  # within a one-minute window it receives an HTTP 429 response carrying
+  # Retry-After and X-RateLimit-* headers. Enabled by default in every
+  # environment except the test suite.
+  #
+  # Enable or disable the throttle.
+  #api_rate_limit_enabled: true
+  #
+  # Max requests per minute for an authenticated Caller (User or API key).
+  #api_rate_limit_per_minute: 60
+
 # specific configuration options for production environment
 # that overrides the default ones
 production:

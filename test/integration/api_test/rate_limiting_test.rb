@@ -37,4 +37,13 @@ class Redmine::ApiTest::RateLimitingTest < Redmine::ApiTest::Base
       assert response.headers['Retry-After'].present?, 'a 429 must carry Retry-After'
     end
   end
+
+  def test_disabled_limiter_never_returns_429
+    Redmine::ApiRateLimiter.enabled = false
+
+    travel_to Time.utc(2026, 1, 1, 12, 0, 0) do
+      5.times { api_get }
+      assert_response :ok
+    end
+  end
 end

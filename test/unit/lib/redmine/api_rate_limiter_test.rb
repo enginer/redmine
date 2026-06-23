@@ -40,4 +40,22 @@ class Redmine::ApiRateLimiterTest < ActiveSupport::TestCase
       assert_not limiter.add_request('user:1').limited?, 'a new window starts the count fresh'
     end
   end
+
+  def test_limit_falls_back_to_configuration
+    Redmine::ApiRateLimiter.reset!
+    Redmine::Configuration.stubs(:[]).with('api_rate_limit_per_minute').returns(120)
+
+    assert_equal 120, Redmine::ApiRateLimiter.limit
+  ensure
+    Redmine::ApiRateLimiter.reset!
+  end
+
+  def test_enabled_reads_configuration
+    Redmine::ApiRateLimiter.reset!
+    Redmine::Configuration.stubs(:[]).with('api_rate_limit_enabled').returns(true)
+
+    assert Redmine::ApiRateLimiter.enabled?, 'configuration should enable the limiter'
+  ensure
+    Redmine::ApiRateLimiter.reset!
+  end
 end
