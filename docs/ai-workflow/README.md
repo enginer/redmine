@@ -69,6 +69,8 @@ Differentiate auth/anon limits, add X-RateLimit headers and i18n
 
 ## Full session transcript
 
-The complete prompt/response transcript of this session is exported from Claude
-Code (`/export`) and accompanies the submission. The commit history,
-`CONTEXT.md`, and the issue specs in this folder are the distilled artifacts.
+[`session-transcript.md`](session-transcript.md) is a cleaned export of the
+whole working session — user prompts, Claude's responses, and each tool *action*
+in order (tool results, system reminders, and the embedded slash-command skill
+bodies are collapsed for readability). The commit history, `CONTEXT.md`, and the
+issue specs in this folder are the distilled artifacts.
